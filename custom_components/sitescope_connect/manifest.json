@@ -1,0 +1,14 @@
+{
+  "domain": "sitescope_connect",
+  "name": "SiteScope Connect",
+  "codeowners": [
+    "@intellihomedesignandinstall-maker"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/intellihomedesignandinstall-maker/sitescope-connect",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/intellihomedesignandinstall-maker/sitescope-connect/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}
