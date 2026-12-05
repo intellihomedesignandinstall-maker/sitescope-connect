@@ -6,8 +6,12 @@ setup (rooms, Good night, Away, Welcome home, outside lights) arrives as an upda
 - Pair once with a one-time code from SiteScope (the job's **Home Assistant setup** section, **Connect a Home Assistant**).
 - SiteScope checks for a newer published version every 6 hours. A new one shows under **Settings > Updates** as
   "Home Assistant setup". Nothing changes until someone presses **Install**.
-- Installing writes `/config/packages/sitescope.yaml` (plus a README and room list in `/config/sitescope/`) and reloads
-  scripts and automations. The previous files are kept in `/config/sitescope/previous/`.
+- Installing adds the job's floors and rooms (areas) that aren't in Home Assistant yet, writes
+  `/config/packages/sitescope.yaml` (plus a README and room list in `/config/sitescope/`) and reloads scripts and
+  automations. Existing floors and rooms are reused, never renamed, moved or removed. The previous files are kept in
+  `/config/sitescope/previous/`.
+- Still done on site: adding the integrations (most need a pairing button or the client's sign-in) and putting each
+  device in its room. The README lists them.
 - Every update is signed by SiteScope for this house, and is refused if the signature doesn't match.
 - **Works offline.** What's installed is ordinary Home Assistant configuration on this box. If SiteScope or the internet
   is down, or the SiteScope license is revoked or has lapsed, nothing is removed or turned off: only new updates stop.

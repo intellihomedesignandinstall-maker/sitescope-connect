@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import Coordinator, api, const
+from .rooms import apply_rooms, describe, retarget
 
 # the only files a build may write, and where
 ALLOWED = {"packages/sitescope.yaml": const.PACKAGE_FILE, "README.txt": f"{const.DOCS_DIR}/README.txt", "sitescope-home.json": f"{const.DOCS_DIR}/sitescope-home.json"}
@@ -78,7 +79,7 @@ class SetupUpdate(CoordinatorEntity[Coordinator], UpdateEntity):
         p = self.coordinator.state.pending
         if not p or int(p["version"]) <= self.coordinator.installed:
             return None
-        return f"Published in SiteScope {str(p.get('made_at', ''))[:10]}. Installs the configuration package (Good night, Away, Welcome home, outside lights) and the room list."
+        return f"Published in SiteScope {str(p.get('made_at', ''))[:10]}. Adds the job's floors and rooms that are missing, and installs the configuration package (Good night, Away, Welcome home, outside lights)."
 
     async def async_release_notes(self) -> str | None:
         p = self.coordinator.state.pending
@@ -92,19 +93,25 @@ class SetupUpdate(CoordinatorEntity[Coordinator], UpdateEntity):
         # checked again right before writing anything
         if not api.verify(c.install_id, str(p.get("job", "")), p):
             raise HomeAssistantError("This update isn't signed by SiteScope for this house. Not installed.")
-        has_packages = await self.hass.async_add_executor_job(write_files, self.hass.config.config_dir, p["files"])
+        # the job's floors and rooms first, so the scripts have rooms to reach (only adds; nothing renamed or removed)
+        done = apply_rooms(self.hass, p["files"].get("sitescope-home.json", ""))
+        files = dict(p["files"])
+        if done["mismatch"] and "packages/sitescope.yaml" in files:
+            files["packages/sitescope.yaml"] = retarget(files["packages/sitescope.yaml"], done["mismatch"])
+        has_packages = await self.hass.async_add_executor_job(write_files, self.hass.config.config_dir, files)
+        message = describe(done)
         if has_packages:
             for domain in ("script", "automation"):
                 if self.hass.services.has_service(domain, "reload"):
                     await self.hass.services.async_call(domain, "reload", blocking=True)
         else:
-            persistent_notification.async_create(
-                self.hass,
+            message = (
                 "SiteScope put its setup in /config/packages/sitescope.yaml. To load it, add this to configuration.yaml once, then restart:\n\n"
-                "```yaml\nhomeassistant:\n  packages: !include_dir_named packages\n```",
-                title="SiteScope setup installed",
-                notification_id=f"{const.DOMAIN}_packages",
+                "```yaml\nhomeassistant:\n  packages: !include_dir_named packages\n```\n\n" + message
             )
+        persistent_notification.async_create(
+            self.hass, message, title=f"SiteScope setup version {int(p['version'])} installed", notification_id=f"{const.DOMAIN}_installed"
+        )
         version_now = int(p["version"])
         self.hass.config_entries.async_update_entry(c.entry, data={**c.entry.data, const.CONF_INSTALLED: version_now})
         c.state.pending = None
