@@ -1,1 +1,36 @@
 check_now:
+register_device:
+  fields:
+    token:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+forget_device:
+  fields:
+    token:
+      required: true
+      selector:
+        text:
+notify:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    title:
+      selector:
+        text:
+    url:
+      selector:
+        text:
+    category:
+      selector:
+        text:
+    urgent:
+      default: true
+      selector:
+        boolean:

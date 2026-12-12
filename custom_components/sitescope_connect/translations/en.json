@@ -4,12 +4,16 @@
       "user": {
         "title": "Connect to SiteScope",
         "description": "Enter the code from SiteScope (job, Home Assistant setup, Connect a Home Assistant). It looks like ABCD-EFGH-JKMN and works once, for 24 hours.",
-        "data": { "code": "Code" }
+        "data": {
+          "code": "Code"
+        }
       },
       "reconfigure": {
         "title": "Pair again",
         "description": "Enter a new code from SiteScope. This Home Assistant keeps its install ID and the files it already has.",
-        "data": { "code": "Code" }
+        "data": {
+          "code": "Code"
+        }
       }
     },
     "error": {
@@ -23,6 +27,59 @@
     }
   },
   "services": {
-    "check_now": { "name": "Check now", "description": "Ask SiteScope for updates now." }
+    "check_now": {
+      "name": "Check now",
+      "description": "Ask SiteScope for updates now."
+    },
+    "register_device": {
+      "name": "Register a phone for alerts",
+      "description": "Used by the IntelliHome app: lets this phone get IntelliHome alerts.",
+      "fields": {
+        "token": {
+          "name": "Push address",
+          "description": "The phone's Apple push address."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Which phone this is."
+        }
+      }
+    },
+    "forget_device": {
+      "name": "Forget a phone",
+      "description": "Stop sending IntelliHome alerts to this phone.",
+      "fields": {
+        "token": {
+          "name": "Push address",
+          "description": "The phone's Apple push address."
+        }
+      }
+    },
+    "notify": {
+      "name": "Send an IntelliHome alert",
+      "description": "Sends an alert to every phone with the IntelliHome app, under the IntelliHome name. Needs an active SiteScope license.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What the alert says."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Defaults to IntelliHome."
+        },
+        "url": {
+          "name": "Opens",
+          "description": "The IntelliHome page to open when tapped, e.g. /local/intellihome/index.html#suggestions"
+        },
+        "category": {
+          "name": "Buttons",
+          "description": "Which buttons the alert shows (set by the IntelliHome app)."
+        },
+        "urgent": {
+          "name": "Time-sensitive",
+          "description": "Breaks through Focus and Do Not Disturb."
+        }
+      }
+    }
   }
 }

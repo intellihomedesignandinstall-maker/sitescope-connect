@@ -15,12 +15,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
+import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform, __version__ as HA_VERSION
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
+import voluptuous as vol
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -42,6 +46,18 @@ class State:
     checked: datetime | None = None
     rejected: int = 0                # builds that failed the signature check
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+def remote_url(hass: HomeAssistant) -> str:
+    """This house's address from outside: its Nabu Casa remote address, else its own external https address, else "".
+
+    Sent with each check so the installer's SiteScope can open this Home Assistant ("Connect") without anyone typing
+    the address. Only the address: never a token or password.
+    """
+    try:
+        return get_url(hass, allow_internal=False, allow_ip=False, require_ssl=True, require_standard_port=True, prefer_cloud=True)
+    except NoURLAvailableError:
+        return ""
 
 
 class Coordinator(DataUpdateCoordinator[State]):
@@ -73,7 +89,7 @@ class Coordinator(DataUpdateCoordinator[State]):
         have = max(self.installed, int(s.pending["version"]) if s.pending else 0)
         try:
             r = await api.call(
-                self.hass, "update", {"install": self.install_id, "have": have, "ha_version": HA_VERSION},
+                self.hass, "update", {"install": self.install_id, "have": have, "ha_version": HA_VERSION, "remote_url": remote_url(self.hass)},
                 self.entry.data[const.CONF_SECRET],
             )
         except api.SiteScopeError as err:
@@ -108,8 +124,49 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def check_now(call: ServiceCall) -> None:
         await coord.async_refresh()
 
+    # IntelliHome alerts: the IntelliHome app registers each phone here; alerts go through SiteScope to Apple, so
+    # they arrive as IntelliHome (name and icon), and only while this house's SiteScope license is active.
+    def devices() -> dict[str, str]:
+        return dict(entry.options.get("devices", {}))
+
+    async def register_device(call: ServiceCall) -> None:
+        token = str(call.data["token"]).strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64,200}", token):
+            raise HomeAssistantError("That isn't an iPhone push address.")
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "devices": {**devices(), token: str(call.data.get("name") or "iPhone")[:60]}})
+
+    async def forget_device(call: ServiceCall) -> None:
+        d = devices(); d.pop(str(call.data["token"]).strip().lower(), None)
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "devices": d})
+
+    async def notify(call: ServiceCall) -> ServiceResponse:
+        d = devices()
+        if not d:
+            raise HomeAssistantError("No phones have the IntelliHome app set up for alerts yet.")
+        body = {"install": coord.install_id, "tokens": list(d), "title": call.data.get("title") or "IntelliHome",
+                "body": call.data["message"], "url": call.data.get("url") or "", "category": call.data.get("category") or "",
+                "urgent": call.data.get("urgent", True)}
+        try:
+            r = await api.call(hass, "push", body, entry.data[const.CONF_SECRET])
+        except api.SiteScopeError as err:
+            if err.status != "unpaired":
+                raise HomeAssistantError(err.message) from err
+            # an update check changed the secret at the same moment: once more with the new one
+            r = await api.call(hass, "push", body, entry.data[const.CONF_SECRET])
+        gone = [t for t in r.get("gone", []) if t in d]
+        if gone:
+            hass.config_entries.async_update_entry(entry, options={**entry.options, "devices": {t: n for t, n in d.items() if t not in gone}})
+        return {"sent": int(r.get("sent", 0)), "forgotten": len(gone)}
+
     if not hass.services.has_service(const.DOMAIN, "check_now"):
         hass.services.async_register(const.DOMAIN, "check_now", check_now)
+        hass.services.async_register(const.DOMAIN, "register_device", register_device, schema=vol.Schema({vol.Required("token"): str, vol.Optional("name"): str}))
+        hass.services.async_register(const.DOMAIN, "forget_device", forget_device, schema=vol.Schema({vol.Required("token"): str}))
+        hass.services.async_register(
+            const.DOMAIN, "notify", notify,
+            schema=vol.Schema({vol.Required("message"): str, vol.Optional("title"): str, vol.Optional("url"): str, vol.Optional("category"): str, vol.Optional("urgent"): bool}),
+            supports_response=SupportsResponse.OPTIONAL,
+        )
     return True
 
 
@@ -117,5 +174,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Stop checking. The installed files stay."""
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
-        hass.services.async_remove(const.DOMAIN, "check_now")
+        for name in ("check_now", "register_device", "forget_device", "notify"):
+            hass.services.async_remove(const.DOMAIN, name)
     return ok

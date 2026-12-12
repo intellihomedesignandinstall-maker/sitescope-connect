@@ -12,6 +12,11 @@ setup (rooms, Good night, Away, Welcome home, outside lights) arrives as an upda
   `/config/sitescope/previous/`.
 - Still done on site: adding the integrations (most need a pairing button or the client's sign-in) and putting each
   device in its room. The README lists them.
+- **Remote address:** each check also tells SiteScope this home's outside address (its Nabu Casa remote address, or
+  its own external https address), so the installer's company admins can open it with **Connect** on the job. Only
+  the address is sent, never a password or token.
+- **IntelliHome alerts:** the IntelliHome app can register phones here, and alerts are then sent through SiteScope under
+  the IntelliHome name while the license is active.
 - Every update is signed by SiteScope for this house, and is refused if the signature doesn't match.
 - **Works offline.** What's installed is ordinary Home Assistant configuration on this box. If SiteScope or the internet
   is down, or the SiteScope license is revoked or has lapsed, nothing is removed or turned off: only new updates stop.
@@ -40,6 +45,7 @@ homeassistant:
 - `update.home_assistant_setup`: installed version vs the newest version published in SiteScope.
 - `sensor.sitescope_license`: `active`, `revoked`, `lapsed`, `unpaired` (pair again with a new code) or `offline`.
 - Action `sitescope_connect.check_now`: check SiteScope now.
+- Actions `sitescope_connect.register_device`, `forget_device` and `notify`: IntelliHome alerts (used by the IntelliHome app).
 
 Pairing again (after a revoke, a transfer, or moving to new hardware): open the integration, three dots, **Reconfigure**,
 and enter a new code.
